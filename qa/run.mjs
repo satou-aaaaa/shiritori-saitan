@@ -45,6 +45,17 @@ const W = T.W, yomi = (i) => W[i][1];
   { // ヒントの札は、そこから最短で着ける
     const hb = []; for (let d = 0; d < 300; d++) { const p = T.make(T.seedOf("h" + d), T.LV[d % 3]), b = T.best(T.tail(yomi(p.s)), p.g, p.hand); if (b == null || 1 + T.rest(T.tail(yomi(b)), T.head(yomi(p.g)), p.hand.filter((x) => x !== b)) !== p.d) hb.push(d); }
     check("ヒントの札を出すと、残りの札で最短のまま着ける", hb.length === 0, hb.slice(0, 3).join(",")); }
+  { // 欲ばるだけ（いまの字で始まる札のうち、終わりの字で始まる札がいちばん多いものを出す）で解ける問題は、ANTI_FROM の日・新しい練習・とことんから作らない（2026-12-22：ひと息93%・ふた息86%・ながい道79%・上級74%が解けた）
+    const N = 500, rows = [], oldHit = {}, newHit = {}; let bad = 0, wrong = 0;
+    [...T.LV, T.HARD].forEach((L, i) => { oldHit[i] = 0; newHit[i] = 0; for (let d = 0; d < N; d++) {
+      const seed = T.seedOf(`an${d}:${i}`), o = T.make(seed, L, true), p = T.make(seed, L, true, true);
+      if (!p) { bad++; continue; }
+      if (T.greedySolves(o.s, o.g, o.hand, L.len, false) || T.greedySolves(o.s, o.g, o.hand, L.len, true)) oldHit[i]++;
+      if (T.greedySolves(p.s, p.g, p.hand, L.len, false) || T.greedySolves(p.s, p.g, p.hand, L.len, true)) newHit[i]++;
+      if (T.shortest(p.s, p.g, p.hand).d !== L.len) wrong++; } rows.push(`${L.name} 前${oldHit[i]}→今${newHit[i]}/${N}`); });
+    check(`欲ばるだけで解ける問題を作らない（4種類×${N}問）`, bad === 0 && wrong === 0 && Object.values(newHit).every((n) => n === 0), rows.join("・"));
+    check("（見本）これまでの作り方なら、欲ばるだけで解ける問題が5割以上ある（この検査が空振りしていない）", Object.values(oldHit).every((n) => n >= N * 0.5), JSON.stringify(oldHit));
+    check("an を付けない作り方は前と同じ問題（過去の日を変えない）と、日付で切り替わる", /ngOf = \(k\) => \(k >= CUTOFF \? \(k >= T\.ANTI_FROM/.test(readFileSync(path.join(root, "index.html"), "utf8")) && JSON.stringify(T.make(777, T.LV[1], true)) === JSON.stringify(T.make(777, T.LV[1], true, false))); }
 }
 
 const html = readFileSync(path.join(root, "index.html"), "utf8");
@@ -139,7 +150,7 @@ try {
     { const sameDay = await page.evaluate((ks) => { const g = window.__sh; let n = 0, prev = null; for (const k of ks) { const sig = JSON.stringify(g.dailyList(k).map(g.probOf).map((p) => [p.s, p.g])); if (sig === prev) n++; prev = sig; } return n; }, after);
       check("区切りの日から3年分も、前の日と同じ問題にならない", sameDay === 0); }
     const ep = await page.evaluate(() => { const g = window.__sh, W = g.T.W; let bad = 0, n = 0, flag = true; for (let r = 0; r < 300; r++) { const L = g.endlessList(); flag = flag && L.every((it) => it.ng === 1); for (const p of L.map(g.probOf)) { n++; if (g.T.GN.hit([p.s, p.g, ...p.hand].map((i) => W[i][0] + "/" + W[i][1]).join(" "))) bad++; } } let pb = 0; for (let r = 0; r < 2000; r++) { const p = g.probOf({ seed: Math.floor(Math.random() * 2 ** 31), lv: r % 4, ng: 1 }); if (!p || g.T.GN.hit([p.s, p.g, ...p.hand].map((i) => W[i][0] + "/" + W[i][1]).join(" "))) pb++; } return { bad, n, flag, pb }; });
-    check("とことん（300回・18000問）と練習（2000問）に外す言葉が出ない", ep.flag && ep.bad === 0 && ep.pb === 0 && /\[\{ seed: Math\.floor\(Math\.random\(\) \* 2 \*\* 31\), lv: opt, ng: 1 \}\]/.test(html), `${ep.bad}/${ep.n}・練習${ep.pb}`); }
+    check("とことん（300回・18000問）と練習（2000問）に外す言葉が出ない", ep.flag && ep.bad === 0 && ep.pb === 0 && /\[\{ seed: Math\.floor\(Math\.random\(\) \* 2 \*\* 31\), lv: opt, ng: 1, an: 1 \}\]/.test(html), `${ep.bad}/${ep.n}・練習${ep.pb}`); }
 
   // 4. 通しで遊ぶ
   check("初めて開くと遊び方が出る", await page.locator("#core-coach").waitFor({ timeout: 3000 }).then(() => true, () => false));
