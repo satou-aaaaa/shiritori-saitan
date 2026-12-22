@@ -46,8 +46,22 @@
     for (const h of avail) { if (head(W[h][1]) !== last) continue; const r = rest(tail(W[h][1]), goal, avail.filter((x) => x !== h)); if (r >= 0 && r < bd) { bd = r; b = h; } }
     return b;
   }
+  // 「いまの字で始まる札のうち、その札の終わりの字で始まる札がいちばん多いもの（出せば最短の枚数で着く札を先に出す）」だけで解けるか。last：同点の中で最後を選ぶ
+  // （考えずに先の道が長い札を選ぶだけで解ける問題は、遊びにならない。2026-12-22 に数えた：ひと息93%・ふた息86%・ながい道79%・上級74%が解けた。まよう札の字が道の字からしか始まらないため、道の札だけが「先につながる」目印になっていた）
+  function greedySolves(s, g, hand, len, last) {
+    const goal = head(W[g][1]); let cur = tail(W[s][1]); const used = [];
+    for (let step = 0; step <= len; step++) {
+      if (cur === goal) return step === len;
+      const c = hand.filter((h) => !used.includes(h) && head(W[h][1]) === cur);
+      if (!c.length) return false;
+      let pickH = c.find((h) => tail(W[h][1]) === goal);
+      if (pickH == null) { let bs = -1; for (const h of c) { const sc = hand.filter((x) => x !== h && !used.includes(x) && head(W[x][1]) === tail(W[h][1])).length; if (sc > bs || (last && sc === bs)) { bs = sc; pickH = h; } } }
+      used.push(pickH); cur = tail(W[pickH][1]);
+    }
+    return false;
+  }
   // ng が true のときは性別に寄った言葉（NGI）を出発・目的・札のどれにも選ばない。false のときは前と1字も変わらない（過去の日の問題を変えない）
-  function make(seed, L, ng) {
+  function make(seed, L, ng, an) {
     const R = rng(seed), pick = (a) => a[Math.floor(R() * a.length)], ok1 = (i) => !ng || !NGI.has(i);
     for (let t = 0; t < 3000; t++) {
       // 1. 正しい道を作る：出発 → 札1 → … → 札len → 目的。字は重ねない（近道ができないように）
@@ -65,7 +79,7 @@
       // 2. まよう札：道の途中の字で始まる（選びたくなる）が、近道にならない札
       const hand = chain.slice(), tries = L.hand * 30;
       for (let k = 0; k < tries && hand.length < L.hand; k++) {
-        const from = pick(letters.slice(0, -1)), c0 = byHead[from] || [], c = ng ? c0.filter(ok1) : c0, w = pick(c);
+        const from = pick(letters.slice(0, -1)), c0 = byHead[from] || [], c1 = ng ? c0.filter(ok1) : c0, back = an && R() < 0.6 ? c1.filter((x) => letters.includes(tail(W[x][1]))) : [], c = back.length ? back : c1, w = pick(c); // an：道の字に戻る札を多めに（道の札だけが「先につながる」にならないように）
         if (w == null || w === s || w === g || hand.includes(w) || tail(W[w][1]) === head(W[g][1])) continue;
         if (hand.some((h) => W[h][1] === W[w][1])) continue;
         const r = shortest(s, g, hand.concat(w));
@@ -74,6 +88,7 @@
       if (hand.length < L.hand) continue;
       const r = shortest(s, g, hand);
       if (r.d !== L.len) continue;
+      if (an && (greedySolves(s, g, hand, L.len, false) || greedySolves(s, g, hand, L.len, true))) continue; // an：欲ばるだけで解ける問題は作り直す
       // 札の並びは種で混ぜる（正しい道の順にしない）
       for (let i = hand.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [hand[i], hand[j]] = [hand[j], hand[i]]; }
       if (chain.every((h, k) => hand[k] === h)) hand.push(hand.shift()); // 先頭から答えの順に並んだら1枚ずらす
@@ -81,6 +96,6 @@
     }
     return null;
   }
-  const B = { rng, seedOf, LV, HARD, W, head, tail, big, shortest, rest, best, make, NGI, GN };
+  const B = { rng, seedOf, LV, HARD, W, head, tail, big, shortest, rest, best, greedySolves, make, NGI, GN, ANTI_FROM: "2026-12-25" };
   if (typeof module !== "undefined") module.exports = B; else root.SHR = B;
 })(this);

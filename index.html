@@ -1466,11 +1466,11 @@ const lvOf = (lv) => (lv === 3 ? T.HARD : T.LV[lv]);
 // 今日の3問：ひと息・ふた息・ながい道。上級：5枚つなぐ2問（光らない・ヒントなし）
 // CUTOFF（日本時間）からの日は、性別に寄った言葉（lib/gender-ng.js）を選ばない（ng:1）。それより前の日は前と同じ問題（satou さん 2026-11-06 のカード）
 const CUTOFF = "2026-11-07";
-const ngOf = (k) => (k >= CUTOFF ? { ng: 1 } : {});
+const ngOf = (k) => (k >= CUTOFF ? (k >= T.ANTI_FROM ? { ng: 1, an: 1 } : { ng: 1 }) : {}); // an：ANTI_FROM の日から、欲ばるだけで解ける問題を作らない（過去の日は変えない）
 const dailyList = (k) => T.LV.map((L, i) => ({ seed: T.seedOf(k + ":d:" + i), lv: i, ...ngOf(k) }));
 const hardList = (k) => [0, 1].map((i) => ({ seed: T.seedOf(k + ":h:" + i), lv: 3, ...ngOf(k) }));
 const cache = new Map();
-const probOf = (it) => { const k = it.seed + ":" + it.lv + ":" + (it.ng ? 1 : 0); if (!cache.has(k)) cache.set(k, T.make(it.seed, lvOf(it.lv), !!it.ng)); return cache.get(k); };
+const probOf = (it) => { const k = it.seed + ":" + it.lv + ":" + (it.ng ? 1 : 0) + (it.an ? "a" : ""); if (!cache.has(k)) cache.set(k, T.make(it.seed, lvOf(it.lv), !!it.ng, !!it.an)); return cache.get(k); };
 // ★：最短で着けば3、2枚まで多いと2、それより多いと1。ヒント1回ごとに1つ減る（最低1）
 const starsOf = (r) => Math.max(1, (r.m === r.d ? 3 : r.m - r.d <= 2 ? 2 : 1) - (r.h || 0));
 // 着いたときの★：1つずつ押す
@@ -1489,7 +1489,7 @@ const doneOf = (r) => !!r && r.res.length >= r.list.length, recOf = (r) => ({ r:
 // 好きなだけ遊べる：ヒントで何も減らさず、まちがえても終わらない。終わるのは「ここで降りる」だけ（2026-11-06 satou さん。寄付で成り立たせるため）
 const ERAMP = [[0, 3], [1, 7], [2, 20], [3, 30]], EMORE = [[3, 20]];
 const keyOf = (p) => (p ? p.s + ":" + p.g : null);
-function endlessList(avoid, ramp = ERAMP) { const out = [], seen = new Set(avoid || []); for (const [lv, n] of ramp) for (let j = 0; j < n; j++) { let it, k, t = 0; do { it = { seed: Math.floor(Math.random() * 2 ** 31), lv, ng: 1 }; k = keyOf(probOf(it)); } while ((!k || seen.has(k)) && ++t < 30); seen.add(k); out.push(it); } return out; } // 1回の中で同じ出発と目的の問題を出さない（2026-11-05 3000回に3回重なった）
+function endlessList(avoid, ramp = ERAMP) { const out = [], seen = new Set(avoid || []); for (const [lv, n] of ramp) for (let j = 0; j < n; j++) { let it, k, t = 0; do { it = { seed: Math.floor(Math.random() * 2 ** 31), lv, ng: 1, an: 1 }; k = keyOf(probOf(it)); } while ((!k || seen.has(k)) && ++t < 30); seen.add(k); out.push(it); } return out; } // 1回の中で同じ出発と目的の問題を出さない（2026-11-05 3000回に3回重なった）
 const moreList = (list) => endlessList(list.map((it) => keyOf(probOf(it))), EMORE); // この回で出した問題を避けて足す
 // 終わった今日・上級の回を日ごとの記録に入れる（結果を見る前に別のタブが次の日を保存しても、終えた日を失わない）
 const runKey = (mode, date) => (mode === "a" ? "a:" + date : mode); // 途中経過の入れ物の名前（あとからは日付ごと）
@@ -1644,7 +1644,7 @@ function startRun(mode, opt) {
     if (mode === "e") { if (s.runs.e) return; s.runs.e = { mode, date: k, list: endlessList(), res: [], cur: null, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), a0: achGot(s) }; return; } // とことん：途中なら続きから（日をまたいでも続けられる）
     if (mode !== "p" && s.runs[mode] && s.runs[mode].date === k) return; // 続きから
     if ((mode === "d" && s.days[k]) || (mode === "h" && s.hdays[k])) return; // 別のタブで今日の分を終えていたら、もう一度は始めない（ホームに戻る）
-    const list = mode === "d" ? dailyList(k) : mode === "h" ? hardList(k) : [{ seed: Math.floor(Math.random() * 2 ** 31), lv: opt, ng: 1 }];
+    const list = mode === "d" ? dailyList(k) : mode === "h" ? hardList(k) : [{ seed: Math.floor(Math.random() * 2 ** 31), lv: opt, ng: 1, an: 1 }];
     s.runs[mode] = { mode, date: k, list, res: [], cur: null, id: Date.now().toString(36), a0: achGot(s) };
   });
   if (ng) return cal();
